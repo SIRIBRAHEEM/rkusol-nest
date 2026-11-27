@@ -22,17 +22,17 @@ import {
 
 function StatCard({ label, value, sub, live }) {
   return (
-    <div className="rounded-2xl bg-white/5 border border-white/10 p-5 card-glow">
+    <div className="rounded-2xl bg-paper text-deep border border-ink/15 p-5 card-glow">
       <div className="flex items-center justify-between">
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-paper/60">{label}</p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink/70">{label}</p>
         {live && (
-          <span className="font-mono text-[10px] uppercase tracking-widest text-lime-glow border border-lime-glow/40 rounded-full px-2 py-0.5">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-paper bg-ink border border-ink rounded-full px-2 py-0.5">
             Live
           </span>
         )}
       </div>
-      <p className="mt-3 text-3xl font-semibold text-paper">{value}</p>
-      <p className="mt-1 text-sm text-paper/60">{sub}</p>
+      <p className="mt-3 text-3xl font-semibold text-deep">{value}</p>
+      <p className="mt-1 text-sm text-ink/70">{sub}</p>
     </div>
   )
 }
@@ -128,10 +128,10 @@ export default function App() {
     const ctx = canvas.getContext('2d')
     ctx.fillStyle = '#0F1D06'
     ctx.fillRect(0, 0, 1200, 675)
-    ctx.strokeStyle = 'rgba(192,254,55,0.5)'
+    ctx.strokeStyle = '#223D0E'
     ctx.lineWidth = 3
     ctx.strokeRect(24, 24, 1152, 627)
-    ctx.fillStyle = '#C0FE37'
+    ctx.fillStyle = '#EFEEE9'
     ctx.font = 'bold 54px sans-serif'
     ctx.fillText('rkuSOL Nest', 60, 110)
     ctx.fillStyle = '#EFEEE9'
@@ -170,7 +170,7 @@ export default function App() {
             href="https://stake.raiku.com"
             target="_blank"
             rel="noreferrer"
-            className="hidden sm:inline-block rounded-full bg-lime-glow text-deep font-semibold text-sm px-4 py-2 hover:opacity-90"
+            className="hidden sm:inline-block rounded-full bg-paper text-deep font-semibold text-sm px-4 py-2 hover:bg-white"
           >
             Stake at Raiku
           </a>
@@ -182,7 +182,7 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-5 pt-14 pb-10 text-center">
           <img src="/assets/raiku-logo-full.svg" alt="Raiku" className="h-10 mx-auto opacity-90" />
           <h1 className="mt-6 text-4xl sm:text-5xl font-bold leading-tight">
-            Every rkuSOL holder has a <span className="text-lime-glow">dragon story</span>
+            Every rkuSOL holder has a <span className="underline decoration-paper/60 underline-offset-4">dragon story</span>
           </h1>
           <p className="mt-4 max-w-2xl mx-auto text-paper/70">
             Paste any Solana wallet and see its rkuSOL balance, holder rank, dragon tier, score and days
@@ -229,9 +229,9 @@ export default function App() {
         )}
 
         {/* Wallet checker */}
-        <section className="mt-10 rounded-3xl bg-white/5 border border-white/10 p-6 sm:p-8 card-glow">
+        <section className="mt-10 rounded-3xl bg-paper text-deep border border-ink/15 p-6 sm:p-8 card-glow">
           <h2 className="text-2xl font-bold">Check a wallet</h2>
-          <p className="mt-1 text-paper/60 text-sm">
+          <p className="mt-1 text-ink/70 text-sm">
             Balances are fetched live from a public Solana RPC the moment you check. Nothing is stored.
           </p>
           <form onSubmit={checkWallet} className="mt-5 flex flex-col sm:flex-row gap-3">
@@ -239,27 +239,27 @@ export default function App() {
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="Solana wallet address"
-              className="flex-1 rounded-xl bg-deep border border-white/15 px-4 py-3 font-mono text-sm placeholder:text-paper/40 focus:outline-none focus:border-lime-glow/60"
+              className="flex-1 rounded-xl bg-white border border-ink/25 px-4 py-3 font-mono text-sm text-deep placeholder:text-ink/40 focus:outline-none focus:border-ink"
             />
             <button
               type="submit"
               disabled={checking}
-              className="rounded-xl bg-lime-glow text-deep font-semibold px-6 py-3 hover:opacity-90 disabled:opacity-50"
+              className="rounded-xl bg-ink text-paper font-semibold px-6 py-3 hover:bg-deep disabled:opacity-50"
             >
               {checking ? 'Reading chain…' : 'Check wallet'}
             </button>
           </form>
-          {checkError && <p className="mt-3 text-sm text-red-300">{checkError}</p>}
+          {checkError && <p className="mt-3 text-sm text-red-700">{checkError}</p>}
 
           {holder && (
-            <div ref={cardRef} className="mt-6 rounded-2xl bg-deep border border-lime-glow/30 p-6 scale-pattern">
+            <div ref={cardRef} className="mt-6 rounded-2xl bg-deep text-paper border border-ink p-6 scale-pattern">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-paper/60">
                     {shortAddress(holder.address)}
                   </p>
                   <p className="mt-2 text-4xl font-bold">
-                    {formatNumber(holder.balance)} <span className="text-lime-glow text-2xl">rkuSOL</span>
+                    {formatNumber(holder.balance)} <span className="text-paper/70 text-2xl">rkuSOL</span>
                   </p>
                   <p className="mt-1 text-paper/60 text-sm">
                     {formatNumber(holder.share, 4)}% of total supply
@@ -267,7 +267,7 @@ export default function App() {
                 </div>
                 <div className="text-right">
                   <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-paper/60">Dragon tier</p>
-                  <p className="mt-1 text-2xl font-bold text-lime-glow">
+                  <p className="mt-1 text-2xl font-bold text-paper">
                     {holder.tier ? holder.tier.name : 'Not a holder yet'}
                   </p>
                   {holder.next && (
@@ -302,7 +302,7 @@ export default function App() {
               <div className="mt-6 flex flex-wrap gap-3">
                 <button
                   onClick={downloadCard}
-                  className="rounded-xl bg-lime-glow text-deep font-semibold px-5 py-2.5 hover:opacity-90"
+                  className="rounded-xl bg-paper text-deep font-semibold px-5 py-2.5 hover:bg-white"
                 >
                   Download holder card (PNG)
                 </button>
@@ -310,7 +310,7 @@ export default function App() {
                   href={`https://solscan.io/account/${holder.address}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-xl border border-white/20 px-5 py-2.5 hover:bg-white/10"
+                  className="rounded-xl border border-paper/40 text-paper px-5 py-2.5 hover:bg-white/10"
                 >
                   View on Solscan
                 </a>
@@ -328,35 +328,35 @@ export default function App() {
           </p>
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {[...TIERS].reverse().map((tier) => (
-              <div key={tier.name} className="rounded-2xl bg-white/5 border border-white/10 p-5">
-                <p className="text-lg font-bold text-lime-glow">{tier.name}</p>
-                <p className="font-mono text-xs text-paper/60 mt-1">
+              <div key={tier.name} className="rounded-2xl bg-paper text-deep border border-ink/15 p-5">
+                <p className="text-lg font-bold text-ink">{tier.name}</p>
+                <p className="font-mono text-xs text-ink/70 mt-1">
                   {tier.min === 0 ? 'Any balance' : `${formatNumber(tier.min, 0)}+ rkuSOL`}
                 </p>
-                <p className="text-sm text-paper/70 mt-2">{tier.blurb}</p>
+                <p className="text-sm text-ink/80 mt-2">{tier.blurb}</p>
               </div>
             ))}
           </div>
         </section>
 
         {/* Leaderboard */}
-        <section className="mt-10 rounded-3xl bg-white/5 border border-white/10 p-6 sm:p-8">
+        <section className="mt-10 rounded-3xl bg-paper text-deep border border-ink/15 p-6 sm:p-8">
           <div className="flex items-center justify-between">
             <h2 className="text-2xl font-bold">Largest rkuSOL accounts</h2>
-            <span className="font-mono text-[10px] uppercase tracking-widest text-lime-glow border border-lime-glow/40 rounded-full px-2 py-0.5">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-paper bg-ink border border-ink rounded-full px-2 py-0.5">
               Live
             </span>
           </div>
-          <p className="mt-1 text-paper/60 text-sm">
+          <p className="mt-1 text-ink/70 text-sm">
             Top token accounts by balance, straight from Solana RPC (getTokenLargestAccounts).
           </p>
           {largest.length === 0 ? (
-            <p className="mt-5 text-paper/60">Leaderboard data is not available right now.</p>
+            <p className="mt-5 text-ink/70">Leaderboard data is not available right now.</p>
           ) : (
             <div className="mt-5 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left font-mono text-[11px] uppercase tracking-widest text-paper/50 border-b border-white/10">
+                  <tr className="text-left font-mono text-[11px] uppercase tracking-widest text-ink/60 border-b border-ink/15">
                     <th className="py-2 pr-4">Rank</th>
                     <th className="py-2 pr-4">Account</th>
                     <th className="py-2 pr-4">Balance</th>
@@ -365,11 +365,11 @@ export default function App() {
                 </thead>
                 <tbody>
                   {largest.slice(0, 20).map((row, i) => (
-                    <tr key={row.address} className="border-b border-white/5">
+                    <tr key={row.address} className="border-b border-ink/10">
                       <td className="py-2.5 pr-4 font-mono">#{i + 1}</td>
                       <td className="py-2.5 pr-4 font-mono">
                         <a
-                          className="hover:text-lime-glow"
+                          className="hover:text-ink hover:underline"
                           href={`https://solscan.io/account/${row.address}`}
                           target="_blank"
                           rel="noreferrer"
@@ -378,7 +378,7 @@ export default function App() {
                         </a>
                       </td>
                       <td className="py-2.5 pr-4">{formatNumber(row.amount)} rkuSOL</td>
-                      <td className="py-2.5 text-lime-glow">{tierForBalance(row.amount)?.name}</td>
+                      <td className="py-2.5 text-ink font-medium">{tierForBalance(row.amount)?.name}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -389,26 +389,26 @@ export default function App() {
 
         {/* How it works */}
         <section className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-6">
-            <p className="font-mono text-lime-glow text-sm">01</p>
+          <div className="rounded-2xl bg-paper text-deep border border-ink/15 p-6">
+            <p className="font-mono text-ink text-sm">01</p>
             <h3 className="mt-2 font-bold text-lg">Stake SOL, receive rkuSOL</h3>
-            <p className="mt-1 text-sm text-paper/70">
+            <p className="mt-1 text-sm text-ink/80">
               At stake.raiku.com you stake SOL with Raiku's validator and receive rkuSOL, which keeps
               earning while it stays liquid across Solana DeFi.
             </p>
           </div>
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-6">
-            <p className="font-mono text-lime-glow text-sm">02</p>
+          <div className="rounded-2xl bg-paper text-deep border border-ink/15 p-6">
+            <p className="font-mono text-ink text-sm">02</p>
             <h3 className="mt-2 font-bold text-lg">Hold, and your dragon grows</h3>
-            <p className="mt-1 text-sm text-paper/70">
+            <p className="mt-1 text-sm text-ink/80">
               Your balance sets your tier, from Hatchling to Elder Dragon. Time held builds your score,
               one point per rkuSOL per day.
             </p>
           </div>
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-6">
-            <p className="font-mono text-lime-glow text-sm">03</p>
+          <div className="rounded-2xl bg-paper text-deep border border-ink/15 p-6">
+            <p className="font-mono text-ink text-sm">03</p>
             <h3 className="mt-2 font-bold text-lg">Check any wallet, any time</h3>
-            <p className="mt-1 text-sm text-paper/70">
+            <p className="mt-1 text-sm text-ink/80">
               rkuSOL Nest reads public chain data only. No wallet connection, no sign-up, nothing stored.
             </p>
           </div>
@@ -423,7 +423,20 @@ export default function App() {
             figures marked live are fetched at page load, and days held and score are estimates from
             first on-chain activity.
           </p>
-          <p>Built by Ibrahim Yahaya from Bida, Niger State, Nigeria.</p>
+          <p>
+            <a
+              href="https://x.com/siribraheem33"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-paper text-deep font-semibold px-4 py-2 hover:bg-white transition-colors"
+              aria-label="Follow @siribraheem33 on X"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-current">
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+              @siribraheem33 on X
+            </a>
+          </p>
           <p className="font-mono text-xs">
             rkuSOL mint: rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp
           </p>

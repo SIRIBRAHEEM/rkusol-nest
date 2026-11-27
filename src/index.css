@@ -4,7 +4,6 @@
   --color-paper: #EFEEE9;
   --color-ink: #223D0E;
   --color-deep: #0F1D06;
-  --color-lime-glow: #C0FE37;
   --color-moss: #3E6416;
   --font-sans: "Geist", system-ui, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, Consolas, monospace;
@@ -16,15 +15,15 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Dragon scale pattern: overlapping arcs in deep green tones */
+/* Dragon scale pattern: overlapping arcs in Raiku ink green tones */
 .scale-pattern {
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(192, 254, 55, 0.07) 0 28px, transparent 29px),
-    radial-gradient(circle at 0% 50%, rgba(62, 100, 22, 0.18) 0 28px, transparent 29px),
-    radial-gradient(circle at 100% 50%, rgba(62, 100, 22, 0.18) 0 28px, transparent 29px);
+    radial-gradient(circle at 50% 0%, rgba(239, 238, 233, 0.06) 0 28px, transparent 29px),
+    radial-gradient(circle at 0% 50%, rgba(34, 61, 14, 0.35) 0 28px, transparent 29px),
+    radial-gradient(circle at 100% 50%, rgba(34, 61, 14, 0.35) 0 28px, transparent 29px);
   background-size: 56px 56px;
 }
 
 .card-glow {
-  box-shadow: 0 0 0 1px rgba(192, 254, 55, 0.18), 0 18px 50px -18px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 0 0 1px rgba(34, 61, 14, 0.25), 0 18px 50px -18px rgba(0, 0, 0, 0.8);
 }

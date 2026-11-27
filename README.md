@@ -4,7 +4,7 @@ A community dashboard for rkuSOL holders. Paste any Solana wallet and see
 its rkuSOL balance, holder rank, dragon tier, score and days held, read
 live from the Solana chain. Community made, not official.
 
-Built by Ibrahim Yahaya from Bida, Niger State, Nigeria.
+Follow on X: [@siribraheem33](https://x.com/siribraheem33)
 
 ## Run it
 

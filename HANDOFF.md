@@ -36,8 +36,8 @@ Holder Den":
 - Dragon ladder: Hatchling, Whelp, Drake, Wyrm, Elder Dragon with
   thresholds and plain-English blurbs.
 - Leaderboard: top 20 largest rkuSOL token accounts, live.
-- How-it-works trio, "community made, not official" disclaimer, credit
-  line "Built by Ibrahim Yahaya from Bida, Niger State, Nigeria".
+- How-it-works trio, "community made, not official" disclaimer, footer X profile link to https://x.com/siribraheem33 (no name or
+  location in the footer).
 - No school mention, no AI/Muse mention anywhere (grep-verified).
 
 ## How rank, tier and score are computed
@@ -80,9 +80,25 @@ dedicated RPC key in src/lib/rpc.js (RPC_ENDPOINTS).
    scaffold one is missing).
 2. Deploy on Vercel: import the repo, framework preset Vite, build
    command `npm run build`, output `dist`. No environment variables
-   needed. Ibrahim signs in to GitHub/Vercel himself.
+   needed. The account owner signs in to GitHub/Vercel himself.
 3. Optional hardening before sharing widely: replace the Alchemy demo
    RPC URL in src/lib/rpc.js with a dedicated free-tier key, since the
    demo endpoint is shared and can rate-limit.
 4. Suggested X post angle: rkuSOL Nest is live, check your rkuSOL
    dragon tier (community made, not official).
+
+## Update 27 Nov 2026 (footer + colour)
+
+- Footer: name/location credit removed. Footer now shows an X profile
+  link button (@siribraheem33 on X, X logo) linking directly to
+  https://x.com/siribraheem33. "Community made, not official"
+  disclaimer kept. Name/location also removed from README.md and
+  this file (grep-verified: no matches in src/, index.html,
+  README.md, HANDOFF.md, SOURCES.md).
+- Colour: UI redesigned to the official Raiku rebrand palette
+  (Paper #EFEEE9, Ink #223D0E, Deep ink #0F1D06). Deep green base,
+  paper cards with ink text/accents, ink buttons. Lime accent
+  removed (CSS token, scale pattern, card glow, canvas holder
+  card all switched to ink/paper). Official logo files unchanged.
+- Verified after the change: npm test 21/21 passing, npm run build
+  succeeds.
