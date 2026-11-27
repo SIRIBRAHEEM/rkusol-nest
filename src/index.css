@@ -5,46 +5,128 @@
   --color-ink: #223D0E;
   --color-deep: #0F1D06;
   --color-moss: #3E6416;
-  --font-sans: "Geist", system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, Consolas, monospace;
+  --color-lime: #cde86a;
+  --color-cream: #fffdf4;
+  --font-sans: "Space Grotesk", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, Consolas, monospace;
 }
 
 body {
   background-color: #EFEEE9;
-  color: #0F1D06;
+  background-image: radial-gradient(#d8d5c6 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+  color: #223D0E;
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Dragon scale pattern: overlapping arcs in Raiku ink green tones.
-   Tuned for the paper background; the -dark variant is for deep panels. */
-.scale-pattern {
-  background-image:
-    radial-gradient(circle at 50% 0%, rgba(34, 61, 14, 0.07) 0 28px, transparent 29px),
-    radial-gradient(circle at 0% 50%, rgba(34, 61, 14, 0.05) 0 28px, transparent 29px),
-    radial-gradient(circle at 100% 50%, rgba(34, 61, 14, 0.05) 0 28px, transparent 29px);
-  background-size: 56px 56px;
+/* Field Notes: chunky ink borders, hard offset shadows, cream cards. */
+.fn-card {
+  background: #fffdf4;
+  border: 2px solid #223D0E;
+  border-radius: 18px;
+  box-shadow: 6px 6px 0 #223D0E;
 }
 
-.scale-pattern-dark {
-  background-image:
-    radial-gradient(circle at 50% 0%, rgba(239, 238, 233, 0.06) 0 28px, transparent 29px),
-    radial-gradient(circle at 0% 50%, rgba(239, 238, 233, 0.04) 0 28px, transparent 29px),
-    radial-gradient(circle at 100% 50%, rgba(239, 238, 233, 0.04) 0 28px, transparent 29px);
-  background-size: 56px 56px;
+.fn-card-sm {
+  background: #fffdf4;
+  border: 2px solid #223D0E;
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 #223D0E;
 }
 
-.card-glow {
-  box-shadow: 0 0 0 1px rgba(34, 61, 14, 0.18), 0 18px 40px -22px rgba(15, 29, 6, 0.45);
+.fn-chip {
+  background: #fffdf4;
+  border: 2px solid #223D0E;
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 #223D0E;
+}
+
+.fn-pill {
+  border: 2px solid #223D0E;
+  border-radius: 999px;
+  background: #fffdf4;
+}
+
+.fn-pill-on {
+  background: #223D0E;
+  color: #EFEEE9;
+}
+
+.fn-tag {
+  background: #cde86a;
+  border: 2px solid #223D0E;
+  border-radius: 999px;
+  transform: rotate(-1.5deg);
+}
+
+.fn-hl {
+  background: #cde86a;
+  padding: 0 10px;
+  border-radius: 8px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.fn-sticker {
+  background: #cde86a;
+  border: 2px solid #223D0E;
+  border-radius: 999px;
+}
+
+.fn-btn {
+  background: #223D0E;
+  color: #EFEEE9;
+  border: 2px solid #223D0E;
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 rgba(34, 61, 14, 0.35);
+}
+
+.fn-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 rgba(34, 61, 14, 0.35);
+}
+
+.fn-input {
+  border: 2px solid #223D0E;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.fn-input:focus {
+  outline: none;
+  box-shadow: 3px 3px 0 rgba(34, 61, 14, 0.35);
+}
+
+/* Slight hand-placed rotations, straighten on hover for readability. */
+.tilt-l { transform: rotate(-0.8deg); }
+.tilt-r { transform: rotate(0.7deg); }
+.tilt-note { transform: rotate(0.6deg); }
+.tilt-l:hover, .tilt-r:hover, .tilt-note:hover { transform: rotate(0deg); }
+
+/* Dotted leader lines for the leaderboard, like a contents page. */
+.fn-dots {
+  flex: 1;
+  border-bottom: 2px dotted #b9bfa5;
+  transform: translateY(-4px);
+  min-width: 16px;
+}
+
+.fn-row {
+  border-bottom: 2px dotted #b9bfa5;
+}
+.fn-row:last-child {
+  border-bottom: none;
 }
 
 /* Live price ticker: brief colour flash when a value moves. */
 @keyframes price-flash-up {
-  0% { color: #4ade80; }
+  0% { color: #2e7d0e; }
   100% { color: inherit; }
 }
 
 @keyframes price-flash-down {
-  0% { color: #f87171; }
+  0% { color: #c62828; }
   100% { color: inherit; }
 }
 
@@ -60,5 +142,8 @@ body {
   .price-up,
   .price-down {
     animation: none;
+  }
+  .tilt-l, .tilt-r, .tilt-note, .fn-tag {
+    transform: none;
   }
 }

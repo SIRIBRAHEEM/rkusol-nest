@@ -59,7 +59,7 @@ Holder Den":
 Everything shown is live: Solana RPC (four public endpoints tried in
 order: Alchemy demo, api.mainnet-beta, publicnode, onfinality),
 DefiLlama, CoinGecko. There is no sample/fallback dataset. If all RPC
-endpoints fail, stat cards show "—" plus an error banner, and the wallet
+endpoints fail, stat cards show "..." plus an error banner, and the wallet
 checker shows an error. Note: api.mainnet-beta returned an empty list
 for getTokenLargestAccounts during checks, and publicnode rate-limits;
 the Alchemy demo endpoint answered. For heavier traffic, swap in a
@@ -314,3 +314,16 @@ with a browser Origin header (what a real browser sends) and without.
   block in browsers; their ATA balance (the standard account every
   wallet creates) is still read correctly.
 - Days held remains an estimate, labelled as such.
+
+## Design change: Field Notes (27 November 2026)
+
+Design changed to "Field Notes" (Option 3 from design-options/) per
+Ibrahim's choice on 27 November 2026. Notebook dot-grid paper, chunky
+2px ink borders, hard offset shadows, slightly rotated cards, dotted
+leader leaderboard, lime sticker tiers, Space Grotesk + Space Mono.
+All live logic unchanged (rpc.js, holders.js, CSP connect-src
+untouched; Google Fonts hosts added to CSP style/font only). Ink
+logo raiku-logo-ink.svg copied into public/assets/. Final
+screenshots: design-options/fieldnotes-final-desktop.png and
+fieldnotes-final-mobile.png. Tests 49/49, lint clean, build OK.
+Not pushed or deployed by the design agent; main agent ships.
