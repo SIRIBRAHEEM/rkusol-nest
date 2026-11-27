@@ -40,7 +40,10 @@ export function isValidSolanaAddress(addr) {
     if (ch === '1') leadingZeros++
     else break
   }
-  return bytes.length + leadingZeros === 32
+  // A numeric value of exactly 0 (the all-ones System Program address)
+  // occupies no bytes; counting the seed byte would overcount by one.
+  const valueBytes = bytes.length === 1 && bytes[0] === 0 ? 0 : bytes.length
+  return valueBytes + leadingZeros === 32
 }
 
 export function tierForBalance(balance) {
@@ -64,11 +67,15 @@ export function nextTier(balance) {
 
 // Holder score = balance-days: 1 rkuSOL held for 1 day = 1 point.
 // daysHeld is an estimate (from first on-chain activity), so the score is
-// an estimate too and the UI labels it that way.
+// an estimate too and the UI labels it that way. If daysHeld is unknown
+// (null/undefined, e.g. the RPC could not return history) the score is
+// unknown too and this returns null, so the UI never shows a fake 0.
 export function holderScore(balance, daysHeld) {
   const b = Number(balance)
+  if (!Number.isFinite(b) || b < 0) return 0
+  if (daysHeld === null || daysHeld === undefined) return null
   const d = Number(daysHeld)
-  if (!Number.isFinite(b) || !Number.isFinite(d) || b < 0 || d < 0) return 0
+  if (!Number.isFinite(d) || d < 0) return 0
   return Math.floor(b * d)
 }
 
@@ -93,6 +100,14 @@ export function rankInLargest(balance, largestBalances) {
   return rank <= sorted.length ? rank : null
 }
 
+// Exact 1-based rank of a token account inside a parsed largest-accounts
+// list (descending). Returns null when the account is not in the list.
+export function rankOfAccount(accountAddress, largestList) {
+  if (typeof accountAddress !== 'string' || !Array.isArray(largestList)) return null
+  const idx = largestList.findIndex((row) => row && row.address === accountAddress)
+  return idx >= 0 ? idx + 1 : null
+}
+
 export function shareOfSupply(balance, supply) {
   const b = Number(balance)
   const s = Number(supply)
@@ -101,6 +116,8 @@ export function shareOfSupply(balance, supply) {
 }
 
 // Parse getTokenAccountsByOwner (jsonParsed) result into a total balance.
+// uiAmount can be null for very large amounts, so fall back to the exact
+// uiAmountString. Accounts without a usable pubkey are skipped.
 export function parseOwnerTokenAccounts(result) {
   const accounts = result?.value
   if (!Array.isArray(accounts)) return { total: 0, accounts: [] }
@@ -108,8 +125,10 @@ export function parseOwnerTokenAccounts(result) {
   const parsed = []
   for (const acc of accounts) {
     const info = acc?.account?.data?.parsed?.info
-    const ui = Number(info?.tokenAmount?.uiAmount)
-    if (Number.isFinite(ui)) {
+    const ta = info?.tokenAmount
+    const raw = ta?.uiAmount ?? ta?.uiAmountString
+    const ui = Number(raw)
+    if (typeof acc?.pubkey === 'string' && acc.pubkey && Number.isFinite(ui) && ui >= 0) {
       total += ui
       parsed.push({ address: acc.pubkey, amount: ui })
     }
@@ -118,12 +137,14 @@ export function parseOwnerTokenAccounts(result) {
 }
 
 // Parse getTokenLargestAccounts result into a sorted leaderboard.
+// Addresses come from a remote RPC, so every one is validated as a real
+// Solana address before it can reach a link or the page.
 export function parseLargestAccounts(result) {
   const value = result?.value
   if (!Array.isArray(value)) return []
   return value
-    .map((v) => ({ address: v.address, amount: Number(v.uiAmount) }))
-    .filter((v) => v.address && Number.isFinite(v.amount))
+    .map((v) => ({ address: v.address, amount: Number(v.uiAmount ?? v.uiAmountString) }))
+    .filter((v) => isValidSolanaAddress(v.address) && Number.isFinite(v.amount) && v.amount >= 0)
     .sort((a, b) => b.amount - a.amount)
 }
 
@@ -136,6 +157,20 @@ export function oldestBlockTime(signatures) {
     if (Number.isFinite(t) && t > 0 && (oldest === null || t < oldest)) oldest = t
   }
   return oldest
+}
+
+// Direction of a live value change, for the price ticker animation.
+// Returns 'up', 'down' or 'flat'. Missing or invalid values are 'flat'
+// so the UI never flashes a direction it cannot prove.
+export function priceDirection(previous, next) {
+  if (previous === null || previous === undefined || previous === '') return 'flat'
+  if (next === null || next === undefined || next === '') return 'flat'
+  const p = Number(previous)
+  const n = Number(next)
+  if (!Number.isFinite(p) || !Number.isFinite(n)) return 'flat'
+  if (n > p) return 'up'
+  if (n < p) return 'down'
+  return 'flat'
 }
 
 export function formatNumber(n, digits = 2) {

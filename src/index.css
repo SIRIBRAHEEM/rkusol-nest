@@ -10,20 +10,55 @@
 }
 
 body {
-  background-color: #0F1D06;
-  color: #EFEEE9;
+  background-color: #EFEEE9;
+  color: #0F1D06;
   font-family: var(--font-sans);
 }
 
-/* Dragon scale pattern: overlapping arcs in Raiku ink green tones */
+/* Dragon scale pattern: overlapping arcs in Raiku ink green tones.
+   Tuned for the paper background; the -dark variant is for deep panels. */
 .scale-pattern {
   background-image:
+    radial-gradient(circle at 50% 0%, rgba(34, 61, 14, 0.07) 0 28px, transparent 29px),
+    radial-gradient(circle at 0% 50%, rgba(34, 61, 14, 0.05) 0 28px, transparent 29px),
+    radial-gradient(circle at 100% 50%, rgba(34, 61, 14, 0.05) 0 28px, transparent 29px);
+  background-size: 56px 56px;
+}
+
+.scale-pattern-dark {
+  background-image:
     radial-gradient(circle at 50% 0%, rgba(239, 238, 233, 0.06) 0 28px, transparent 29px),
-    radial-gradient(circle at 0% 50%, rgba(34, 61, 14, 0.35) 0 28px, transparent 29px),
-    radial-gradient(circle at 100% 50%, rgba(34, 61, 14, 0.35) 0 28px, transparent 29px);
+    radial-gradient(circle at 0% 50%, rgba(239, 238, 233, 0.04) 0 28px, transparent 29px),
+    radial-gradient(circle at 100% 50%, rgba(239, 238, 233, 0.04) 0 28px, transparent 29px);
   background-size: 56px 56px;
 }
 
 .card-glow {
-  box-shadow: 0 0 0 1px rgba(34, 61, 14, 0.25), 0 18px 50px -18px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 0 0 1px rgba(34, 61, 14, 0.18), 0 18px 40px -22px rgba(15, 29, 6, 0.45);
+}
+
+/* Live price ticker: brief colour flash when a value moves. */
+@keyframes price-flash-up {
+  0% { color: #4ade80; }
+  100% { color: inherit; }
+}
+
+@keyframes price-flash-down {
+  0% { color: #f87171; }
+  100% { color: inherit; }
+}
+
+.price-up {
+  animation: price-flash-up 1.2s ease-out;
+}
+
+.price-down {
+  animation: price-flash-down 1.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .price-up,
+  .price-down {
+    animation: none;
+  }
 }

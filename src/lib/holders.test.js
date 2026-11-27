@@ -10,6 +10,8 @@ import {
   parseOwnerTokenAccounts,
   parseLargestAccounts,
   oldestBlockTime,
+  priceDirection,
+  rankOfAccount,
   formatNumber,
   shortAddress,
 } from './holders.js'
@@ -29,6 +31,18 @@ describe('isValidSolanaAddress', () => {
   it('trims whitespace', () => {
     expect(isValidSolanaAddress('  rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp  ')).toBe(true)
   })
+  it('accepts the all-ones System Program address (32 zero bytes)', () => {
+    expect(isValidSolanaAddress('11111111111111111111111111111111')).toBe(true)
+  })
+  it('rejects strings that decode to more than 32 bytes', () => {
+    expect(isValidSolanaAddress('z'.repeat(44))).toBe(false)
+    expect(isValidSolanaAddress('1'.repeat(33))).toBe(false)
+  })
+  it('rejects empty, whitespace-only and non-base58 input', () => {
+    expect(isValidSolanaAddress('   ')).toBe(false)
+    expect(isValidSolanaAddress('0'.repeat(40))).toBe(false)
+    expect(isValidSolanaAddress(undefined)).toBe(false)
+  })
 })
 
 describe('tierForBalance', () => {
@@ -36,8 +50,12 @@ describe('tierForBalance', () => {
     expect(tierForBalance(0.5).name).toBe('Hatchling')
     expect(tierForBalance(9.99).name).toBe('Hatchling')
     expect(tierForBalance(10).name).toBe('Whelp')
+    expect(tierForBalance(99.99).name).toBe('Whelp')
+    expect(tierForBalance(100).name).toBe('Drake')
     expect(tierForBalance(150).name).toBe('Drake')
     expect(tierForBalance(1000).name).toBe('Wyrm')
+    expect(tierForBalance(9999.99).name).toBe('Wyrm')
+    expect(tierForBalance(10000).name).toBe('Elder Dragon')
     expect(tierForBalance(50000).name).toBe('Elder Dragon')
   })
   it('returns null for zero or invalid', () => {
@@ -55,6 +73,12 @@ describe('nextTier', () => {
   })
   it('returns null at the top tier', () => {
     expect(nextTier(20000)).toBeNull()
+    expect(nextTier(10000)).toBeNull()
+  })
+  it('at zero balance the next named tier is Whelp (any positive amount is Hatchling)', () => {
+    const n = nextTier(0)
+    expect(n.tier.name).toBe('Whelp')
+    expect(n.needed).toBe(10)
   })
 })
 
@@ -67,6 +91,13 @@ describe('holderScore', () => {
   it('guards invalid input', () => {
     expect(holderScore('x', 5)).toBe(0)
     expect(holderScore(5, -1)).toBe(0)
+  })
+  it('returns null when days held is unknown, never a fake 0', () => {
+    expect(holderScore(100, null)).toBeNull()
+    expect(holderScore(100, undefined)).toBeNull()
+  })
+  it('handles huge balances without overflow surprises', () => {
+    expect(holderScore(177752, 2000)).toBe(355504000)
   })
 })
 
@@ -100,6 +131,41 @@ describe('shareOfSupply', () => {
   })
 })
 
+describe('priceDirection', () => {
+  it('detects up, down and flat moves', () => {
+    expect(priceDirection(100, 100.01)).toBe('up')
+    expect(priceDirection(100, 99.99)).toBe('down')
+    expect(priceDirection(100, 100)).toBe('flat')
+  })
+  it('is flat when either value is missing or invalid', () => {
+    expect(priceDirection(null, 100)).toBe('flat')
+    expect(priceDirection(100, null)).toBe('flat')
+    expect(priceDirection('x', 100)).toBe('flat')
+    expect(priceDirection(100, NaN)).toBe('flat')
+    expect(priceDirection(undefined, undefined)).toBe('flat')
+  })
+  it('compares numeric strings numerically', () => {
+    expect(priceDirection('9', '10')).toBe('up')
+  })
+})
+
+describe('rankOfAccount', () => {
+  const list = [
+    { address: 'AAA', amount: 100 },
+    { address: 'BBB', amount: 50 },
+    { address: 'CCC', amount: 10 },
+  ]
+  it('returns the exact 1-based position', () => {
+    expect(rankOfAccount('AAA', list)).toBe(1)
+    expect(rankOfAccount('CCC', list)).toBe(3)
+  })
+  it('returns null when absent or input is bad', () => {
+    expect(rankOfAccount('ZZZ', list)).toBeNull()
+    expect(rankOfAccount(null, list)).toBeNull()
+    expect(rankOfAccount('AAA', null)).toBeNull()
+  })
+})
+
 describe('parseOwnerTokenAccounts', () => {
   it('sums uiAmounts across accounts', () => {
     const result = {
@@ -117,22 +183,61 @@ describe('parseOwnerTokenAccounts', () => {
     expect(parseOwnerTokenAccounts(null).total).toBe(0)
     expect(parseOwnerTokenAccounts({}).total).toBe(0)
   })
+  it('falls back to uiAmountString when uiAmount is null', () => {
+    const result = {
+      value: [
+        { pubkey: 'A', account: { data: { parsed: { info: { tokenAmount: { uiAmount: null, uiAmountString: '12.5' } } } } } },
+      ],
+    }
+    const parsed = parseOwnerTokenAccounts(result)
+    expect(parsed.total).toBe(12.5)
+    expect(parsed.accounts).toHaveLength(1)
+  })
+  it('skips accounts without a pubkey', () => {
+    const result = {
+      value: [
+        { account: { data: { parsed: { info: { tokenAmount: { uiAmount: 5 } } } } } },
+        { pubkey: 'B', account: { data: { parsed: { info: { tokenAmount: { uiAmount: 2 } } } } } },
+      ],
+    }
+    const parsed = parseOwnerTokenAccounts(result)
+    expect(parsed.total).toBe(2)
+    expect(parsed.accounts).toHaveLength(1)
+  })
 })
 
 describe('parseLargestAccounts', () => {
+  const A = 'rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp'
+  const B = '8zEK5tSKQogXFTY2tUwDAzrptMgCQonQatsYr1U3LKR6'
   it('parses and sorts descending', () => {
     const result = {
       value: [
-        { address: 'B', uiAmount: 10 },
-        { address: 'A', uiAmount: 100 },
+        { address: B, uiAmount: 10 },
+        { address: A, uiAmount: 100 },
         { address: 'C', uiAmount: 'x' },
       ],
     }
     const list = parseLargestAccounts(result)
     expect(list).toEqual([
-      { address: 'A', amount: 100 },
-      { address: 'B', amount: 10 },
+      { address: A, amount: 100 },
+      { address: B, amount: 10 },
     ])
+  })
+  it('drops rows whose address is not a valid Solana address', () => {
+    const result = {
+      value: [
+        { address: 'x" onclick="evil', uiAmount: 999 },
+        { address: 'javascript:alert(1)', uiAmount: 500 },
+        { address: A, uiAmount: 3 },
+      ],
+    }
+    const list = parseLargestAccounts(result)
+    expect(list).toEqual([{ address: A, amount: 3 }])
+  })
+  it('handles empty and missing results', () => {
+    expect(parseLargestAccounts({ value: [] })).toEqual([])
+    expect(parseLargestAccounts(null)).toEqual([])
+    expect(parseLargestAccounts({})).toEqual([])
   })
 })
 
