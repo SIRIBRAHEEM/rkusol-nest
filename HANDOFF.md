@@ -217,3 +217,100 @@ dedicated RPC key in src/lib/rpc.js (RPC_ENDPOINTS).
   not referenced by the site (only SVGs are), so the text-only GitHub
   push missing them causes no breakage. Add them to the repo only if
   og:image/social cards are wanted later.
+
+## Update 27 Nov 2026 (live data fix: official RPC routing)
+
+Ibrahim reported some live data not working on the deployed site and
+asked for it to be fixed with the official RPC before public sharing.
+Every endpoint and method was tested live from this machine with real
+JSON-RPC calls for mint rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp,
+with a browser Origin header (what a real browser sends) and without.
+
+### What was broken and why
+- The shipped endpoint list led with the Alchemy demo key, which now
+  returns HTTP 429 with an empty body (shared demo quota exhausted).
+- The official endpoint api.mainnet-beta.solana.com returns HTTP 403
+  "Access forbidden" to any request carrying an Origin header, so no
+  browser can use it at all. Without Origin it answers supply, owner
+  scans and signatures, but getTokenLargestAccounts is turned off on
+  the public endpoints (HTTP 429, confirmed in Solana's RPC docs).
+- PublicNode blocks indexed methods (getTokenSupply,
+  getTokenLargestAccounts, getTokenAccountsByOwner) without a personal
+  token (HTTP 403 / -32602); it only serves plain reads such as
+  getSignaturesForAddress and getAccountInfo.
+- OnFinality public returns HTTP 429 (shared quota). Net effect: the
+  supply card, leaderboard and wallet checker could all sit on
+  "Unavailable" in a real browser.
+
+### Endpoint test table (27 Nov 2026, Origin header sent unless noted)
+| Endpoint | getTokenSupply | getTokenLargestAccounts | getTokenAccountsByOwner | getSignaturesForAddress | getAccountInfo |
+|---|---|---|---|---|---|
+| solana-mainnet.gateway.tatum.io (Tatum public gateway) | 200 OK | 200 OK (20 accounts) | 200 empty for non-holders; paid-plan error (-16401) for real holders | paid-plan error (-16401) | 200 OK |
+| api.mainnet-beta.solana.com (official) | 403 with Origin; 200 without | 403 with Origin; 429 without (method off) | 403 with Origin; 200 without | 403 with Origin; 200 without | 403 with Origin (assumed same block) |
+| solana-rpc.publicnode.com | 403 indexed (-32602) | 429 | 403 indexed (-32602) | 200 OK | 200 OK |
+| solana-mainnet.g.alchemy.com/v2/demo | 429 empty body | 429 | 429 | 429 | not tested (removed) |
+| solana.api.onfinality.io/public | 429 (-32029) | timeout / 429 | 429 | 429 | not tested (removed) |
+| rpc.ankr.com/solana | 403 (key required) | 403 | 403 | 403 | not tested (removed) |
+| solana.drpc.org | 400 paid plan | - | - | - | not tested (removed) |
+| rpc.magicblock.app/mainnet | 403 Cloudflare | 403 | 403 | 403 | not tested (removed) |
+| mainnet.helius-rpc.com/?api-key=demo | 401 invalid key | - | - | - | not tested (removed) |
+| public.rpc.solanavibestation.com, solana-api.projectserum.com, extrnode, blastapi, nodies, allthatnode, syndica demo, triton, pocket, jito, chainstack demo, quicknode demo, plus 30+ guessed provider hosts | timeout / empty reply / 401 | - | - | - | not tested (removed) |
+| api.coingecko.com (SOL price) | 200 OK, CORS * | | | | |
+| api.llama.fi (Raiku TVL) | 200 OK, CORS * | | | | |
+
+### What changed
+- src/lib/rpc.js rewritten with per-method routing:
+  - Token reads (supply, largest): Tatum gateway first, official
+    mainnet-beta as last-resort fallback.
+  - Account reads (ATA balance): Tatum, PublicNode, official.
+  - Signature history: PublicNode first, official fallback.
+  - Owner scan: supplementary only (official, Tatum, PublicNode);
+    a failure never breaks the ATA balance read.
+  - Alchemy demo and OnFinality removed. Transient failures
+    (timeout/429/5xx) retry once per endpoint. Concurrent identical
+    calls share one request; supply/price cached 15s, largest 45s,
+    TVL 60s.
+- src/lib/holders.js: local Associated Token Account derivation
+  (base58 + PDA + ed25519 curve check, tested against the real
+  largest holder: owner 7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z
+  -> ATA 8zEK5tSKQogXFTY2tUwDAzrptMgCQonQatsYr1U3LKR6) and
+  parseTokenAccountInfo. The wallet checker now reads the balance
+  from the ATA via getAccountInfo, which public endpoints serve in
+  browsers, instead of depending on the blocked owner scan.
+- index.html CSP connect-src updated to exactly the endpoints used:
+  Tatum gateway, official mainnet-beta, PublicNode, CoinGecko,
+  DefiLlama. Alchemy and OnFinality removed.
+- Safety warnings, paper background, footer X link and the live
+  ticker animation are unchanged. Refresh intervals unchanged
+  (fast 20s, largest 60s) with the new cache/dedupe in front.
+
+### Verification after the fix
+- npm test: 49/49 passing (13 new tests in src/lib/rpc.test.js:
+  ATA vector, base58 round-trip, routing table, 429 fallthrough,
+  empty-largest rejection, ATA balance read, zero-balance path,
+  PublicNode signature routing, in-flight dedupe).
+- npm run lint: 0 warnings. npm run build: succeeds; the built
+  bundle contains only the five connect-src hosts above.
+- vite preview serves the built page locally.
+- End-to-end live run of the app's own functions (Node, same code
+  path as the browser): supply OK 177745.235932138; largest OK
+  20 accounts, top 8zEK5tSKQogXFTY2tUwDAzrptMgCQonQatsYr1U3LKR6
+  118453.575177705; wallet balance for the largest owner OK
+  118453.575177705 via ATA; non-holder wallet OK 0; first activity
+  for the ATA OK (unix 1795687792); SOL price OK $71.32; TVL OK
+  $12,936,358.16. Browser-Origin behaviour for each endpoint was
+  proven separately with curl (table above).
+
+### Remaining honest risks
+- Tatum's anonymous gateway is the only keyless endpoint found that
+  serves indexed token reads to browsers. If Tatum tightens its
+  anonymous tier, supply/leaderboard would fall back to the official
+  endpoint, which browsers cannot use (403 with Origin). A free
+  dedicated RPC key (Helius/Alchemy/Chainstack free tier) added to
+  TOKEN_READ_ENDPOINTS in src/lib/rpc.js plus its host in the CSP
+  connect-src would remove this single point of failure.
+- Holders who keep rkuSOL only in a non-ATA token account rely on
+  the supplementary owner scan, which keyless endpoints currently
+  block in browsers; their ATA balance (the standard account every
+  wallet creates) is still read correctly.
+- Days held remains an estimate, labelled as such.

@@ -183,3 +183,142 @@ export function shortAddress(addr) {
   if (typeof addr !== 'string' || addr.length < 10) return addr || ''
   return `${addr.slice(0, 4)}…${addr.slice(-4)}`
 }
+
+// --- Associated Token Account (ATA) derivation ---------------------------
+// Most wallets hold SPL tokens in their Associated Token Account, whose
+// address is a program-derived address (PDA) of [owner, tokenProgram, mint]
+// under the ATA program. Deriving it locally lets the wallet checker read
+// the balance with getAccountInfo, a plain (non-indexed) RPC method that
+// public endpoints actually serve in a browser, instead of relying only on
+// getTokenAccountsByOwner, which free endpoints block or paywall.
+
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+const ATA_PROGRAM_ID = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
+
+export function base58Decode(str) {
+  if (typeof str !== 'string' || !str) return null
+  let bytes = [0]
+  for (const ch of str) {
+    let carry = BASE58_ALPHABET.indexOf(ch)
+    if (carry < 0) return null
+    for (let i = 0; i < bytes.length; i++) {
+      carry += bytes[i] * 58
+      bytes[i] = carry & 0xff
+      carry >>= 8
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff)
+      carry >>= 8
+    }
+  }
+  let leadingZeros = 0
+  for (const ch of str) {
+    if (ch === '1') leadingZeros++
+    else break
+  }
+  const valueBytes = bytes.length === 1 && bytes[0] === 0 ? [] : bytes.reverse()
+  const out = new Uint8Array(leadingZeros + valueBytes.length)
+  out.set(valueBytes, leadingZeros)
+  return out
+}
+
+export function base58Encode(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return ''
+  let leadingZeros = 0
+  for (const b of bytes) {
+    if (b === 0) leadingZeros++
+    else break
+  }
+  if (leadingZeros === bytes.length) return '1'.repeat(bytes.length)
+  const digits = [0]
+  for (const b of bytes) {
+    let carry = b
+    for (let i = 0; i < digits.length; i++) {
+      carry += digits[i] << 8
+      digits[i] = carry % 58
+      carry = Math.floor(carry / 58)
+    }
+    while (carry > 0) {
+      digits.push(carry % 58)
+      carry = Math.floor(carry / 58)
+    }
+  }
+  let out = '1'.repeat(leadingZeros)
+  for (let i = digits.length - 1; i >= 0; i--) out += BASE58_ALPHABET[digits[i]]
+  return out
+}
+
+// Ed25519 curve check (BigInt): a PDA must NOT be on the curve.
+const ED_P = (1n << 255n) - 19n
+const ED_D = ((-121665n * modInv(121666n, ED_P)) % ED_P + ED_P) % ED_P
+function modPow(base, exp, mod) {
+  let result = 1n
+  let b = ((base % mod) + mod) % mod
+  let e = exp
+  while (e > 0n) {
+    if (e & 1n) result = (result * b) % mod
+    b = (b * b) % mod
+    e >>= 1n
+  }
+  return result
+}
+function modInv(a, mod) {
+  return modPow(a, mod - 2n, mod)
+}
+export function isOnCurve(bytes32) {
+  if (!(bytes32 instanceof Uint8Array) || bytes32.length !== 32) return false
+  let y = 0n
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(bytes32[i])
+  const sign = Number((y >> 255n) & 1n)
+  y &= (1n << 255n) - 1n
+  if (y >= ED_P) return false
+  const yy = (y * y) % ED_P
+  const u = (yy - 1n + ED_P) % ED_P
+  const v = (ED_D * yy + 1n) % ED_P
+  const xx = (u * modInv(v, ED_P)) % ED_P
+  let x = modPow(xx, (ED_P + 3n) / 8n, ED_P)
+  if ((x * x - xx) % ED_P !== 0n) x = (x * modPow(2n, (ED_P - 1n) / 4n, ED_P)) % ED_P
+  if (((x * x - xx) % ED_P + ED_P) % ED_P !== 0n) return false
+  if (sign === 1 && x === 0n) return false
+  return true
+}
+
+async function sha256(bytes) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+  return new Uint8Array(digest)
+}
+
+// Derive the Associated Token Account address for (owner, mint).
+// Returns the base58 address, or null if inputs are not valid addresses.
+export async function deriveAssociatedTokenAddress(owner, mint = RKUSOL_MINT) {
+  const ownerBytes = base58Decode(owner)
+  const mintBytes = base58Decode(mint)
+  const tokenProgram = base58Decode(TOKEN_PROGRAM_ID)
+  const ataProgram = base58Decode(ATA_PROGRAM_ID)
+  if (!ownerBytes || ownerBytes.length !== 32 || !mintBytes || mintBytes.length !== 32) return null
+  const marker = new TextEncoder().encode('ProgramDerivedAddress')
+  for (let bump = 255; bump >= 0; bump--) {
+    const buf = new Uint8Array(ownerBytes.length + tokenProgram.length + mintBytes.length + 1 + ataProgram.length + marker.length)
+    let off = 0
+    for (const part of [ownerBytes, tokenProgram, mintBytes, new Uint8Array([bump]), ataProgram, marker]) {
+      buf.set(part, off)
+      off += part.length
+    }
+    const candidate = await sha256(buf)
+    if (!isOnCurve(candidate)) return base58Encode(candidate)
+  }
+  return null
+}
+
+// Parse a getAccountInfo (jsonParsed) result for a token account.
+// Returns { mint, owner, amount } or null when the account does not exist
+// or is not a parsed token account.
+export function parseTokenAccountInfo(result) {
+  const info = result?.value?.data?.parsed?.info
+  if (!info || typeof info.mint !== 'string' || typeof info.owner !== 'string') return null
+  const raw = info.tokenAmount?.uiAmount ?? info.tokenAmount?.uiAmountString
+  const amount = Number(raw)
+  if (!Number.isFinite(amount) || amount < 0) return null
+  return { mint: info.mint, owner: info.owner, amount }
+}
