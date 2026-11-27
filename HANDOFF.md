@@ -315,6 +315,76 @@ with a browser Origin header (what a real browser sends) and without.
   wallet creates) is still read correctly.
 - Days held remains an estimate, labelled as such.
 
+## Wallet checker false-zero fix (27 Nov 2026, urgent)
+
+Ibrahim reported live: pasting a wallet that holds rkuSOL says it
+"doesn't hold anything". Reproduced and diagnosed live against mint
+rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp.
+
+### Root causes (all verified live)
+1. **Pasted token account addresses read as zero.** The checker only
+   ever read the ATA derived from the pasted address. Users copy token
+   account addresses from the leaderboard/explorers (e.g. the largest
+   account 8zEK5tSKQogXFTY2tUwDAzrptMgCQonQatsYr1U3LKR6); deriving an
+   ATA from a token account gives a different, empty address, so the
+   balance came back 0 even though the account holds 118,453.58.
+2. **Non-ATA token accounts are invisible to an ATA-only read.** The
+   #2 largest account (6CsD9U2EUSZpfQbQxVPUvdxZ9gwDdkEu2wUZt1JXfyRv,
+   24,009.09 rkuSOL, owner 2NhLJRL9AeooN1DYv5b2LrcyCqZZbvrPp16N4gAjQEWk,
+   an off-curve PDA) is neither the classic nor the Token-2022 ATA of
+   its owner. Only an owner scan finds it, and no keyless endpoint
+   serves getTokenAccountsByOwner to browsers (re-tested 18 endpoints
+   27 Nov: official 403 with Origin, Tatum paid-plan error, PublicNode
+   403/429, rest key/paid/dead). The scan stays supplementary.
+3. **Latent: wrong-program ATA derivation.** The mint is classic SPL
+   Token (owner TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA, space 82,
+   verified), so derivation was right for this mint, but the program
+   was hard-coded. It is now read from the mint account at runtime.
+4. **Latent: gateway error bodies could read as empty answers.**
+   Tatum reports quota failures as { statusCode: 429, message } with
+   no JSON-RPC result; rpcCall now treats a missing result / statusCode
+   >= 400 as an error and falls through. Tatum's anonymous limit is
+   5 requests/minute (verified live), so account reads now lead with
+   PublicNode (CORS *, serves getAccountInfo/getMultipleAccounts) and
+   the wallet check batches its reads into one getMultipleAccounts
+   call, preserving Tatum quota for supply/leaderboard.
+
+### Fix (src/lib/holders.js, src/lib/rpc.js)
+- deriveAssociatedTokenAddress(owner, mint, tokenProgramId) takes the
+  token program; fetchMintTokenProgram() reads it from the mint
+  account once and caches it (fallback: classic SPL Token).
+- fetchWalletBalance reads, in ONE getMultipleAccounts call: the
+  pasted address itself (direct token-account paste), the ATA under
+  the mint's program, and the ATA under the other program. Matches
+  for this mint are merged (deduped) with the supplementary owner
+  scan. Falls back to single getAccountInfo reads if the batch fails.
+- parseTokenAccountValue also parses the raw base64 account layout
+  (mint 0-32, owner 32-64, u64 LE amount at 64; same offsets in
+  classic and Token-2022) for endpoints that return unparsed data.
+- ACCOUNT_READ_ENDPOINTS reordered to [PublicNode, Tatum, official].
+
+### Verification
+- npm test: 55/55 passing (6 new: Token-2022 ATA vector
+  Gtkw4StwZMT2ZqrwUyeneFMgwv1LAdUbRJRpBdLSPPjF, base64 layout vector
+  from the real top-holder account, known-holder balance, direct
+  token-account paste, runtime mint-program derivation, non-ATA scan
+  merge, gateway statusCode fallthrough). Lint clean, build OK.
+- Live end-to-end with the app's own functions (27 Nov 2026):
+  mint program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA (classic);
+  top owner 7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z returned
+  118453.575177705 = onchain; mid owner
+  BFvJqKjuWT6CcvRKE4A4ZvbqZFmu1uxYJpcZ5ko8nkgR returned
+  1007.127763896 = onchain; direct paste of token account
+  8zEK5tSKQogXFTY2tUwDAzrptMgCQonQatsYr1U3LKR6 returned
+  118453.575177705 (was 0 before the fix); non-ATA owner
+  2NhLJRL9AeooN1DYv5b2LrcyCqZZbvrPp16N4gAjQEWk returned
+  24009.086126213 via owner scan (works from non-browser clients;
+  in a browser the scan remains best-effort on keyless endpoints, so
+  a holder whose ONLY account is non-ATA can still read 0 in-browser
+  until a dedicated RPC key is added); non-holder returned 0.
+- CORS verified by curl: PublicNode ACAO *, Tatum reflects Origin;
+  both serve getMultipleAccounts jsonParsed with a browser Origin.
+
 ## Design change: Field Notes (27 November 2026)
 
 Design changed to "Field Notes" (Option 3 from design-options/) per

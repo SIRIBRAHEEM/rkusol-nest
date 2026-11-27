@@ -30,9 +30,12 @@
 
 import {
   RKUSOL_MINT,
+  TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
   parseOwnerTokenAccounts,
   parseLargestAccounts,
   parseTokenAccountInfo,
+  parseTokenAccountValue,
   deriveAssociatedTokenAddress,
   oldestBlockTime,
 } from './holders.js'
@@ -44,8 +47,11 @@ const PUBLICNODE = 'https://solana-rpc.publicnode.com'
 // Indexed token reads (supply, largest accounts): Tatum is the only
 // keyless endpoint found that serves these to a browser.
 const TOKEN_READ_ENDPOINTS = [TATUM, OFFICIAL]
-// Plain account reads (ATA balance): PublicNode serves these too.
-const ACCOUNT_READ_ENDPOINTS = [TATUM, PUBLICNODE, OFFICIAL]
+// Plain account reads (ATA balance): PublicNode leads. It serves
+// getAccountInfo / getMultipleAccounts to browsers, and leading with it
+// preserves Tatum's anonymous quota (5 requests/minute, verified live)
+// for the indexed reads only Tatum can serve.
+const ACCOUNT_READ_ENDPOINTS = [PUBLICNODE, TATUM, OFFICIAL]
 // Owner scans: supplementary only; every keyless endpoint currently
 // blocks or paywalls this in a browser, so it is best-effort.
 const OWNER_SCAN_ENDPOINTS = [OFFICIAL, TATUM, PUBLICNODE]
@@ -86,6 +92,13 @@ async function rpcCall(endpoints, method, params, validate) {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const json = await res.json()
         if (json.error) throw new Error(json.error.message || 'RPC error')
+        // Some gateways (Tatum) report failures as { statusCode, message }
+        // with no JSON-RPC result. Never let that through as an empty
+        // answer: a missing result is an error, not a zero balance.
+        if (typeof json.statusCode === 'number' && json.statusCode >= 400) {
+          throw new Error(`HTTP ${json.statusCode}`)
+        }
+        if (!('result' in json)) throw new Error('RPC response missing result')
         if (validate && !validate(json.result)) throw new Error('Unusable RPC result')
         return json.result
       } catch (err) {
@@ -150,6 +163,51 @@ async function fetchTokenAccount(address) {
   return parseTokenAccountInfo(result)
 }
 
+// Which token program owns the rkuSOL mint (classic SPL Token or
+// Token-2022)? The ATA address depends on it, so it is read from chain
+// once and cached for the session. Falls back to classic SPL Token when
+// no endpoint answers; the wallet check also tries the other program's
+// ATA, so a wrong fallback still cannot hide a real balance.
+let mintProgramPromise = null
+export function fetchMintTokenProgram() {
+  if (!mintProgramPromise) {
+    mintProgramPromise = (async () => {
+      try {
+        const result = await rpcCall(ACCOUNT_READ_ENDPOINTS, 'getAccountInfo', [
+          RKUSOL_MINT,
+          { encoding: 'jsonParsed' },
+        ])
+        const owner = result?.value?.owner
+        if (owner === TOKEN_PROGRAM_ID || owner === TOKEN_2022_PROGRAM_ID) return owner
+      } catch {
+        // fall through to the default below
+      }
+      return TOKEN_PROGRAM_ID
+    })()
+  }
+  return mintProgramPromise
+}
+
+// Read several token accounts in one request (the pasted address plus
+// both possible ATAs). One batched call instead of three keeps the
+// wallet check inside the free endpoints' rate limits. Returns a Map
+// of address -> parsed account (only for accounts that exist and parse
+// as token accounts). Throws only when no endpoint answers.
+async function fetchMultipleTokenAccounts(addresses) {
+  const result = await rpcCall(
+    ACCOUNT_READ_ENDPOINTS,
+    'getMultipleAccounts',
+    [addresses, { encoding: 'jsonParsed' }],
+    (r) => Array.isArray(r?.value),
+  )
+  const found = new Map()
+  result.value.forEach((value, i) => {
+    const parsed = parseTokenAccountValue(value)
+    if (parsed) found.set(addresses[i], parsed)
+  })
+  return found
+}
+
 // Best-effort owner scan. Returns null when no endpoint will serve it,
 // so callers can fall back to the ATA read instead of failing outright.
 async function fetchOwnerScan(owner) {
@@ -166,33 +224,57 @@ async function fetchOwnerScan(owner) {
 }
 
 export async function fetchWalletBalance(owner) {
-  // Primary route: the wallet's Associated Token Account, read with
-  // getAccountInfo. This is where wallets and exchanges hold SPL tokens.
-  const ata = await deriveAssociatedTokenAddress(owner)
-  let ataAccount = null
-  if (ata) {
-    ataAccount = await fetchTokenAccount(ata)
-    if (ataAccount && ataAccount.mint !== RKUSOL_MINT) ataAccount = null
+  // The ATA depends on which token program owns the mint, so read that
+  // from chain first (cached). Both programs' ATAs are checked anyway:
+  // deriving with the wrong program was a real false-zero cause.
+  const tokenProgram = await fetchMintTokenProgram()
+  const otherProgram =
+    tokenProgram === TOKEN_2022_PROGRAM_ID ? TOKEN_PROGRAM_ID : TOKEN_2022_PROGRAM_ID
+  const ata = await deriveAssociatedTokenAddress(owner, RKUSOL_MINT, tokenProgram)
+  const ataOther = await deriveAssociatedTokenAddress(owner, RKUSOL_MINT, otherProgram)
+
+  // Primary route, one batched read: the pasted address itself (users
+  // often paste a token account address copied from the leaderboard or
+  // an explorer), plus both possible ATAs for the pasted wallet.
+  const candidates = [...new Set([owner, ata, ataOther].filter(Boolean))]
+  const byAddress = new Map()
+  let batchAnswered = false
+  if (candidates.length > 0) {
+    try {
+      const found = await fetchMultipleTokenAccounts(candidates)
+      batchAnswered = true
+      for (const [address, parsed] of found) {
+        if (parsed.mint === RKUSOL_MINT) byAddress.set(address, { address, amount: parsed.amount })
+      }
+    } catch {
+      // Fall back to single-account reads below.
+    }
   }
-  // Supplementary route: an owner scan catches any extra non-ATA token
-  // accounts when an endpoint serves it. It never overrides the ATA read.
-  const scan = await fetchOwnerScan(owner)
-  if (scan && scan.accounts.length > 0) {
-    const byAddress = new Map(scan.accounts.map((a) => [a.address, a]))
-    if (ata && ataAccount && !byAddress.has(ata)) {
+  if (!batchAnswered && ata) {
+    const ataAccount = await fetchTokenAccount(ata)
+    if (ataAccount && ataAccount.mint === RKUSOL_MINT) {
       byAddress.set(ata, { address: ata, amount: ataAccount.amount })
     }
+  }
+
+  // Supplementary route: an owner scan catches any extra non-ATA token
+  // accounts when an endpoint serves it. It merges with, and never
+  // overrides, the direct reads above.
+  const scan = await fetchOwnerScan(owner)
+  if (scan) {
+    for (const acc of scan.accounts) {
+      if (!byAddress.has(acc.address)) byAddress.set(acc.address, acc)
+    }
+  }
+  if (byAddress.size > 0) {
     const accounts = [...byAddress.values()]
     return { total: accounts.reduce((sum, a) => sum + a.amount, 0), accounts }
   }
-  if (ataAccount) {
-    return { total: ataAccount.amount, accounts: [{ address: ata, amount: ataAccount.amount }] }
-  }
   if (scan) return scan // scan answered and found nothing: a real zero.
-  if (ata) {
-    // The ATA does not exist and no endpoint would run an owner scan.
-    // A wallet with no ATA holds no rkuSOL in the standard account every
-    // wallet creates, so this is reported as a zero balance.
+  if (batchAnswered || ata) {
+    // No ATA exists for this wallet and no endpoint would run an owner
+    // scan. A wallet with no ATA holds no rkuSOL in the standard account
+    // every wallet creates, so this is reported as a zero balance.
     return { total: 0, accounts: [] }
   }
   throw new Error('Wallet lookup unavailable')
@@ -245,6 +327,7 @@ export function fetchTvlUsd() {
 // Exported for tests: clear the short-lived response cache.
 export function __resetCacheForTests() {
   cache.clear()
+  mintProgramPromise = null
 }
 
 // Exported for tests: the endpoint routing table.

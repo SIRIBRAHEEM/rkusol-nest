@@ -193,7 +193,8 @@ export function shortAddress(addr) {
 // getTokenAccountsByOwner, which free endpoints block or paywall.
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+export const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+export const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 const ATA_PROGRAM_ID = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
 
 export function base58Decode(str) {
@@ -290,13 +291,22 @@ async function sha256(bytes) {
 }
 
 // Derive the Associated Token Account address for (owner, mint).
-// Returns the base58 address, or null if inputs are not valid addresses.
-export async function deriveAssociatedTokenAddress(owner, mint = RKUSOL_MINT) {
+// The token program is part of the PDA seeds, so it must be the program
+// that owns the mint: classic SPL Token or Token-2022. Deriving with the
+// wrong program gives a different (empty) address and a false zero
+// balance, so callers pass the mint's real program (read from chain in
+// rpc.js). Returns the base58 address, or null if inputs are invalid.
+export async function deriveAssociatedTokenAddress(
+  owner,
+  mint = RKUSOL_MINT,
+  tokenProgramId = TOKEN_PROGRAM_ID,
+) {
   const ownerBytes = base58Decode(owner)
   const mintBytes = base58Decode(mint)
-  const tokenProgram = base58Decode(TOKEN_PROGRAM_ID)
+  const tokenProgram = base58Decode(tokenProgramId)
   const ataProgram = base58Decode(ATA_PROGRAM_ID)
   if (!ownerBytes || ownerBytes.length !== 32 || !mintBytes || mintBytes.length !== 32) return null
+  if (!tokenProgram || tokenProgram.length !== 32 || !ataProgram || ataProgram.length !== 32) return null
   const marker = new TextEncoder().encode('ProgramDerivedAddress')
   for (let bump = 255; bump >= 0; bump--) {
     const buf = new Uint8Array(ownerBytes.length + tokenProgram.length + mintBytes.length + 1 + ataProgram.length + marker.length)
@@ -315,10 +325,41 @@ export async function deriveAssociatedTokenAddress(owner, mint = RKUSOL_MINT) {
 // Returns { mint, owner, amount } or null when the account does not exist
 // or is not a parsed token account.
 export function parseTokenAccountInfo(result) {
-  const info = result?.value?.data?.parsed?.info
-  if (!info || typeof info.mint !== 'string' || typeof info.owner !== 'string') return null
-  const raw = info.tokenAmount?.uiAmount ?? info.tokenAmount?.uiAmountString
-  const amount = Number(raw)
-  if (!Number.isFinite(amount) || amount < 0) return null
-  return { mint: info.mint, owner: info.owner, amount }
+  return parseTokenAccountValue(result?.value)
+}
+
+// Parse one account value from getAccountInfo / getMultipleAccounts.
+// Handles jsonParsed data, and falls back to the raw base64 layout when
+// an endpoint returns unparsed data (some RPCs do this for Token-2022
+// accounts with extensions): mint bytes 0-32, owner 32-64, amount is a
+// little-endian u64 at offset 64 in both the classic and Token-2022
+// layouts. The raw path only trusts the amount when the mint is rkuSOL,
+// whose decimals are known (9).
+export function parseTokenAccountValue(value) {
+  if (!value || typeof value !== 'object') return null
+  const info = value.data?.parsed?.info
+  if (info && typeof info.mint === 'string' && typeof info.owner === 'string') {
+    const raw = info.tokenAmount?.uiAmount ?? info.tokenAmount?.uiAmountString
+    const amount = Number(raw)
+    if (!Number.isFinite(amount) || amount < 0) return null
+    return { mint: info.mint, owner: info.owner, amount }
+  }
+  const data = value.data
+  if (Array.isArray(data) && typeof data[0] === 'string' && data[1] === 'base64') {
+    try {
+      const bytes = Uint8Array.from(atob(data[0]), (c) => c.charCodeAt(0))
+      if (bytes.length < 72) return null
+      const mint = base58Encode(bytes.slice(0, 32))
+      if (mint !== RKUSOL_MINT) return null
+      const owner = base58Encode(bytes.slice(32, 64))
+      let rawAmount = 0n
+      for (let i = 7; i >= 0; i--) rawAmount = (rawAmount << 8n) | BigInt(bytes[64 + i])
+      const amount = Number(rawAmount) / 10 ** RKUSOL_DECIMALS
+      if (!Number.isFinite(amount) || amount < 0) return null
+      return { mint, owner, amount }
+    } catch {
+      return null
+    }
+  }
+  return null
 }
