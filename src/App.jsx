@@ -79,6 +79,15 @@ export default function App() {
   const [holder, setHolder] = useState(null)
   const cardRef = useRef(null)
 
+  // The result card renders below the checker. Without scrolling to it,
+  // a check on a phone looks like nothing happened, so bring it into
+  // view as soon as a result lands.
+  useEffect(() => {
+    if (holder && cardRef.current) {
+      cardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [holder])
+
   function applyLive(key, value, setter) {
     const dir = priceDirection(prevRef.current[key], value)
     prevRef.current[key] = value
@@ -214,6 +223,7 @@ export default function App() {
       setHolder({
         address: addr,
         balance: total,
+        accounts,
         tier: tierForBalance(total),
         next: nextTier(total),
         daysHeld,
@@ -398,6 +408,37 @@ export default function App() {
                 )}
               </div>
             </div>
+            {holder.balance <= 0 ? (
+              <p role="status" className="mt-5 rounded-xl border-2 border-paper/40 bg-paper/10 px-4 py-3 text-sm leading-relaxed">
+                <strong>Check complete: this wallet holds 0 rkuSOL.</strong> We read Solana mainnet
+                live and found no rkuSOL balance for this address. If you expected a balance, make
+                sure you pasted the wallet that holds the rkuSOL (not a different wallet), then check
+                again. You can verify on Solscan with the button below.
+              </p>
+            ) : (
+              holder.accounts?.length > 0 && (
+                <div className="mt-5 rounded-xl border-2 border-paper/30 px-4 py-3">
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-paper/60">
+                    rkuSOL token accounts found
+                  </p>
+                  <ul className="mt-2 space-y-1.5 text-sm">
+                    {holder.accounts.map((a) => (
+                      <li key={a.address} className="flex flex-wrap items-baseline justify-between gap-2">
+                        <a
+                          href={`https://solscan.io/account/${a.address}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono text-xs underline decoration-paper/40 underline-offset-2 hover:decoration-paper"
+                        >
+                          {shortAddress(a.address)}
+                        </a>
+                        <span className="font-semibold">{formatNumber(a.amount)} rkuSOL</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            )}
             <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-xl border-2 border-paper/30 p-4">
                 <p className="font-mono text-[10px] uppercase tracking-widest text-paper/60">Rank</p>

@@ -250,6 +250,28 @@ describe('rpc fallthrough (mocked fetch)', () => {
     expect(accounts).toEqual([])
   })
 
+  it('returns a clean zero for a real wallet with no rkuSOL account (live-shaped)', async () => {
+    // Live vector 27 Nov 2026: Ibrahim's wallet
+    // DGRkJe7KjpStG3vShPeHYyga5DaxtcriDEHFNrEY675i exists on mainnet as
+    // a system account (0.00178 SOL) but holds no rkuSOL token account.
+    // getMultipleAccounts returns the wallet itself as a non-token
+    // account (empty base64 data) and null for both ATAs. The checker
+    // must report total 0 with no accounts, so the UI can show its
+    // explicit "holds 0" state instead of looking broken.
+    const wallet = 'DGRkJe7KjpStG3vShPeHYyga5DaxtcriDEHFNrEY675i'
+    const systemAccountValue = {
+      data: ['', 'base64'],
+      executable: false,
+      lamports: 1783152,
+      owner: '11111111111111111111111111111111',
+      space: 0,
+    }
+    mockWalletCheck({ [wallet]: systemAccountValue })
+    const { total, accounts } = await fetchWalletBalance(wallet)
+    expect(total).toBe(0)
+    expect(accounts).toEqual([])
+  })
+
   it('treats a gateway statusCode error body as a failure, not an empty answer', async () => {
     mockFetch((url, method) => {
       if (url === TATUM && method === 'getTokenSupply') {

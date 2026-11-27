@@ -385,6 +385,76 @@ rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp.
 - CORS verified by curl: PublicNode ACAO *, Tatum reflects Origin;
   both serve getMultipleAccounts jsonParsed with a browser Origin.
 
+## Wallet checker "no information" follow-up (27 Nov 2026, second report)
+
+Ibrahim reported again that pasting a wallet "will not bring any
+information about your hold", and gave his wallet
+DGRkJe7KjpStG3vShPeHYyga5DaxtcriDEHFNrEY675i to check. Diagnosed
+live, all numbers verified 27 Nov 2026:
+
+### Onchain truth
+- Ibrahim's wallet DGRkJe7KjpStG3vShPeHYyga5DaxtcriDEHFNrEY675i
+  holds **0 rkuSOL**. getTokenAccountsByOwner for mint
+  rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp returns an empty list
+  (official RPC). The wallet exists (0.00178 SOL) and holds only two
+  unrelated tokens. There is no rkuSOL balance to show for it.
+- Top holder: token account 8zEK5tSKQogXFTY2tUwDAzrptMgCQonQatsYr1U3LKR6
+  = 118,453.575177705 rkuSOL, owner
+  7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z.
+
+### What the app returned (Node, same code path as browser)
+- Ibrahim's wallet: total 0, accounts [] (correct).
+- Top holder owner: 118453.575177705 via ATA (correct).
+- Top token account pasted directly: 118453.575177705 (correct).
+- Non-ATA owner 2NhLJRL9AeooN1DYv5b2LrcyCqZZbvrPp16N4gAjQEWk:
+  24009.086126213 via owner scan (correct; scan is best-effort in
+  browsers, see earlier note).
+
+### Was the live bundle stale? No.
+- Fetched https://rkusol-nest.vercel.app: JS asset
+  index-4PpQit0L.js is byte-identical (md5 e20ea2ea...) to a local
+  build of the pushed code. The earlier fix (getMultipleAccounts,
+  Token-2022 program id, gateway statusCode handling) is deployed.
+- CORS with Origin https://rkusol-nest.vercel.app re-tested live:
+  PublicNode (ACAO *) and Tatum (reflects Origin) both serve
+  getAccountInfo and getMultipleAccounts jsonParsed; official RPC
+  still 403s with Origin; getTokenAccountsByOwner still blocked on
+  all keyless endpoints (Tatum paid-only, PublicNode token-gated).
+  The ATA read path carries real holders in a browser.
+
+### Root cause of the report
+The data path was already correct. Two presentation defects made a
+correct zero look like "no information":
+1. The result card renders below the checker and nothing scrolled
+   to it (cardRef existed but was never used), so on a phone a
+   completed check looked like nothing happened.
+2. The zero state was just "0.00 rkuSOL / Not a holder yet /
+   Outside top 20 / score 0 / days 0", with no statement that the
+   check completed. For Ibrahim's wallet (true balance 0) that
+   reads as broken.
+
+### Fix (src/App.jsx, src/lib/rpc.test.js)
+- Result card now scrolls into view when a result lands
+  (useEffect on holder + cardRef.scrollIntoView).
+- Zero balance shows an explicit banner: "Check complete: this
+  wallet holds 0 rkuSOL. We read Solana mainnet live and found no
+  rkuSOL balance for this address..." with a hint to paste the
+  wallet that holds the rkuSOL and a Solscan verify path.
+- Positive balances now list the rkuSOL token accounts found
+  (short address linked to Solscan + amount), so holders see
+  exactly where the balance sits.
+- New test (56 total): live-shaped zero for Ibrahim's wallet
+  (system account value with empty base64 data + null ATAs returns
+  total 0, accounts []). Existing tests already cover the
+  top-holder owner returning 118,453.58 from mocked live-shaped
+  responses. npm test 56/56, lint clean, build green; rebuilt
+  bundle contains the new zero banner, scroll and account list.
+- Not pushed or deployed by this agent; main agent ships. After
+  deploy, checking DGRkJe7KjpStG3vShPeHYyga5DaxtcriDEHFNrEY675i
+  should show the "holds 0" banner (that is the true balance), and
+  checking 7s1da8DduuBFqGra5bJBjpnvL5E9mGzCuMk1Qkh4or2Z should show
+  118,453.58 rkuSOL.
+
 ## Design change: Field Notes (27 November 2026)
 
 Design changed to "Field Notes" (Option 3 from design-options/) per
